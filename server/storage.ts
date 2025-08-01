@@ -5,9 +5,12 @@ import {
   type Invoice, type InsertInvoice, type InvoiceWithItems,
   type InvoiceItem, type InsertInvoiceItem,
   type Payment, type InsertPayment,
-  type Settings, type InsertSettings
+  type Settings, type InsertSettings,
+  users, customers, products, invoices, invoiceItems, payments, settings
 } from "@shared/schema";
 import { randomUUID } from "crypto";
+import { db } from "./db";
+import { eq, sql } from "drizzle-orm";
 
 export interface IStorage {
   // Users
@@ -380,4 +383,263 @@ export class MemStorage implements IStorage {
   }
 }
 
-export const storage = new MemStorage();
+export class DatabaseStorage implements IStorage {
+  // Users
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user || undefined;
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(insertUser)
+      .returning();
+    return user;
+  }
+
+  // Customers
+  async getCustomers(): Promise<Customer[]> {
+    return await db.select().from(customers);
+  }
+
+  async getCustomer(id: string): Promise<Customer | undefined> {
+    const [customer] = await db.select().from(customers).where(eq(customers.id, id));
+    return customer || undefined;
+  }
+
+  async createCustomer(customer: InsertCustomer): Promise<Customer> {
+    const [created] = await db
+      .insert(customers)
+      .values(customer)
+      .returning();
+    return created;
+  }
+
+  async updateCustomer(id: string, customer: Partial<InsertCustomer>): Promise<Customer> {
+    const [updated] = await db
+      .update(customers)
+      .set(customer)
+      .where(eq(customers.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteCustomer(id: string): Promise<boolean> {
+    const result = await db.delete(customers).where(eq(customers.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  // Products
+  async getProducts(): Promise<ProductWithStock[]> {
+    const allProducts = await db.select().from(products);
+    return allProducts.map(product => ({
+      ...product,
+      stockStatus: product.stock <= 0 ? "out" as const : 
+                  product.stock <= (product.minStock || 5) ? "low" as const : 
+                  "available" as const
+    }));
+  }
+
+  async getProduct(id: string): Promise<Product | undefined> {
+    const [product] = await db.select().from(products).where(eq(products.id, id));
+    return product || undefined;
+  }
+
+  async createProduct(product: InsertProduct): Promise<Product> {
+    const [created] = await db
+      .insert(products)
+      .values(product)
+      .returning();
+    return created;
+  }
+
+  async updateProduct(id: string, product: Partial<InsertProduct>): Promise<Product> {
+    const [updated] = await db
+      .update(products)
+      .set(product)
+      .where(eq(products.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteProduct(id: string): Promise<boolean> {
+    const result = await db.delete(products).where(eq(products.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  // Invoices
+  async getInvoices(): Promise<InvoiceWithItems[]> {
+    const invoicesWithRelations = await db.query.invoices.findMany({
+      with: {
+        customer: true,
+        items: {
+          with: {
+            product: true
+          }
+        },
+        payments: true
+      }
+    });
+    return invoicesWithRelations;
+  }
+
+  async getInvoice(id: string): Promise<InvoiceWithItems | undefined> {
+    const invoice = await db.query.invoices.findFirst({
+      where: eq(invoices.id, id),
+      with: {
+        customer: true,
+        items: {
+          with: {
+            product: true
+          }
+        },
+        payments: true
+      }
+    });
+    return invoice || undefined;
+  }
+
+  async createInvoice(invoice: InsertInvoice, items: InsertInvoiceItem[]): Promise<InvoiceWithItems> {
+    return await db.transaction(async (tx) => {
+      const [createdInvoice] = await tx
+        .insert(invoices)
+        .values(invoice)
+        .returning();
+
+      const createdItems = await tx
+        .insert(invoiceItems)
+        .values(items.map(item => ({ ...item, invoiceId: createdInvoice.id })))
+        .returning();
+
+      const invoiceWithRelations = await tx.query.invoices.findFirst({
+        where: eq(invoices.id, createdInvoice.id),
+        with: {
+          customer: true,
+          items: {
+            with: {
+              product: true
+            }
+          },
+          payments: true
+        }
+      });
+
+      return invoiceWithRelations!;
+    });
+  }
+
+  async updateInvoice(id: string, invoice: Partial<InsertInvoice>): Promise<Invoice> {
+    const [updated] = await db
+      .update(invoices)
+      .set(invoice)
+      .where(eq(invoices.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteInvoice(id: string): Promise<boolean> {
+    const result = await db.delete(invoices).where(eq(invoices.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  // Invoice Items
+  async getInvoiceItems(invoiceId: string): Promise<InvoiceItem[]> {
+    return await db.select().from(invoiceItems).where(eq(invoiceItems.invoiceId, invoiceId));
+  }
+
+  async createInvoiceItem(item: InsertInvoiceItem): Promise<InvoiceItem> {
+    const [created] = await db
+      .insert(invoiceItems)
+      .values(item)
+      .returning();
+    return created;
+  }
+
+  async updateInvoiceItem(id: string, item: Partial<InsertInvoiceItem>): Promise<InvoiceItem> {
+    const [updated] = await db
+      .update(invoiceItems)
+      .set(item)
+      .where(eq(invoiceItems.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteInvoiceItem(id: string): Promise<boolean> {
+    const result = await db.delete(invoiceItems).where(eq(invoiceItems.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  // Payments
+  async getPayments(): Promise<Payment[]> {
+    return await db.select().from(payments);
+  }
+
+  async getPaymentsByInvoice(invoiceId: string): Promise<Payment[]> {
+    return await db.select().from(payments).where(eq(payments.invoiceId, invoiceId));
+  }
+
+  async createPayment(payment: InsertPayment): Promise<Payment> {
+    const [created] = await db
+      .insert(payments)
+      .values(payment)
+      .returning();
+    return created;
+  }
+
+  async updatePayment(id: string, payment: Partial<InsertPayment>): Promise<Payment> {
+    const [updated] = await db
+      .update(payments)
+      .set(payment)
+      .where(eq(payments.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deletePayment(id: string): Promise<boolean> {
+    const result = await db.delete(payments).where(eq(payments.id, id));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  // Settings
+  async getSettings(): Promise<Settings> {
+    const [setting] = await db.select().from(settings).where(eq(settings.id, "default"));
+    
+    if (!setting) {
+      // Create default settings if they don't exist
+      const defaultSettings: InsertSettings = {
+        companyName: "شركتي",
+        companyEmail: "",
+        companyPhone: "",
+        companyAddress: "",
+        taxNumber: "",
+        currency: "SAR",
+        taxRate: "15"
+      };
+      
+      const [created] = await db
+        .insert(settings)
+        .values({ id: "default", ...defaultSettings })
+        .returning();
+      return created;
+    }
+    
+    return setting;
+  }
+
+  async updateSettings(settingsData: Partial<InsertSettings>): Promise<Settings> {
+    const [updated] = await db
+      .update(settings)
+      .set(settingsData)
+      .where(eq(settings.id, "default"))
+      .returning();
+    return updated;
+  }
+}
+
+export const storage = new DatabaseStorage();

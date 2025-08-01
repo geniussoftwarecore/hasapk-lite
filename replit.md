@@ -25,7 +25,9 @@ Preferred communication style: Simple, everyday language.
 - **Development**: Hot module replacement with Vite integration for seamless development experience
 
 ## Database Design
+- **Database**: PostgreSQL with Neon serverless database integration
 - **ORM**: Drizzle ORM with PostgreSQL dialect
+- **Storage**: DatabaseStorage implementation with full CRUD operations
 - **Schema**: Comprehensive schema covering:
   - Users and authentication
   - Customer management
@@ -33,7 +35,9 @@ Preferred communication style: Simple, everyday language.
   - Invoice system with line items
   - Payment tracking
   - System settings
+- **Relations**: Properly defined relations using Drizzle ORM relations
 - **Migrations**: Database migrations managed through Drizzle Kit
+- **Connection**: Database connection through `server/db.ts` with connection pooling
 
 ## Core Features Architecture
 - **Multi-entity Management**: Customers, products, invoices, payments with relational data integrity
