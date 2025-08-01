@@ -17,7 +17,7 @@ import { type InvoiceWithItems, type Customer, type Product } from "@shared/sche
 export default function Invoices() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const { toast } = useToast();
 
   const { data: invoices = [], isLoading } = useQuery<InvoiceWithItems[]>({
@@ -56,7 +56,7 @@ export default function Invoices() {
   const filteredInvoices = invoices.filter(invoice => {
     const matchesSearch = invoice.number.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          invoice.customer.name.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesStatus = !statusFilter || invoice.status === statusFilter;
+    const matchesStatus = !statusFilter || statusFilter === "all" || invoice.status === statusFilter;
     
     return matchesSearch && matchesStatus;
   });
@@ -251,7 +251,7 @@ export default function Invoices() {
                   <SelectValue placeholder="جميع الحالات" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">جميع الحالات</SelectItem>
+                  <SelectItem value="all">جميع الحالات</SelectItem>
                   <SelectItem value="paid">مدفوعة</SelectItem>
                   <SelectItem value="sent">معلقة</SelectItem>
                   <SelectItem value="overdue">متأخرة</SelectItem>

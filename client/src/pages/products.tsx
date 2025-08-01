@@ -17,8 +17,8 @@ import { type ProductWithStock } from "@shared/schema";
 export default function Products() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("");
-  const [stockFilter, setStockFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [stockFilter, setStockFilter] = useState("all");
   const { toast } = useToast();
 
   const { data: products = [], isLoading } = useQuery<ProductWithStock[]>({
@@ -74,8 +74,8 @@ export default function Products() {
   const filteredProducts = products.filter(product => {
     const matchesSearch = product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          product.sku.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCategory = !categoryFilter || product.category === categoryFilter;
-    const matchesStock = !stockFilter || product.stockStatus === stockFilter;
+    const matchesCategory = !categoryFilter || categoryFilter === "all" || product.category === categoryFilter;
+    const matchesStock = !stockFilter || stockFilter === "all" || product.stockStatus === stockFilter;
     
     return matchesSearch && matchesCategory && matchesStock;
   });
@@ -195,7 +195,7 @@ export default function Products() {
                     <SelectValue placeholder="جميع التصنيفات" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">جميع التصنيفات</SelectItem>
+                    <SelectItem value="all">جميع التصنيفات</SelectItem>
                     {categories.map((category) => (
                       <SelectItem key={category} value={category}>
                         {category}
@@ -210,7 +210,7 @@ export default function Products() {
                     <SelectValue placeholder="حالة المخزون" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">جميع المنتجات</SelectItem>
+                    <SelectItem value="all">جميع المنتجات</SelectItem>
                     <SelectItem value="available">متوفر</SelectItem>
                     <SelectItem value="low">مخزون منخفض</SelectItem>
                     <SelectItem value="out">غير متوفر</SelectItem>
